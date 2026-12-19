@@ -10,21 +10,24 @@ const illustrations=[
 '<path fill="#94532e" d="M2 25L37 22L30 32H9Z"/><path fill="#267f9b" d="M1 31Q8 27 15 31T29 31T40 31L30 36H11Z"/><path stroke="#6d4528" stroke-width="2" d="M20 3V26"/><path fill="#e7ae51" d="M17 6Q17 15 5 23L17 22Z"/><path fill="#79baca" d="M22 7L34 20L22 21Z"/><path fill="#b23823" d="M20 2L31 5L20 8Z"/>',
 '<path fill="#827587" d="M3 34L5 16H12V7H26V16H35L37 34Z"/><path fill="#b5acb6" d="M3 34V16H7V19H10V16H14V34M26 34V16H30V19H33V16H37V34"/><path fill="#954542" d="M10 11L19 0L29 11Z"/><path fill="#443c52" d="M16 34V27Q20 20 24 27V34M18 14H21V20H18M7 23H10V27H7M30 23H33V27H30"/>']
 const names=['Forest','Pasture','Fields','Hills','Mountains','Desert','Sea','Gold field'],nums=[2,3,4,5,6,8,9,10,11,12],red=n=>n==6||n==8
+// Counts are templates. Only the five resources, middle numbers (no 7)
+// and the pair of endpoints get shuffled, each in their own group.
 const baseBoards=[
  [[3,4,5,4,3],[4,4,4,3,3,1,0,0],[1,2,2,2,2,2,2,2,2,1],9],
- [[3,4,5,6,5,4,3],[7,6,6,5,5,1,0,0],[2,3,3,4,3,3,3,3,3,2],11]
+ [[3,4,5,6,5,4,3],[6,6,6,5,5,2,0,0],[2,3,3,3,3,3,3,3,3,2],11]
 ]
-// Tiles, discs and ports for each frame. The 5–6 player mixes use two gold fields.
+// Forest, pasture, fields, hills, mountains, desert, sea, gold.
+// Tokens in order: 2, 3, 4, 5, 6, 8, 9, 10, 11, 12.
 const seaBoards=[
  {
-  Small:[[3,5,4,4,4,1,12,2],[1,2,3,3,2,3,2,3,2,1],8],
-  Large:[[5,5,5,5,5,1,14,2],[2,3,3,3,3,3,3,3,3,1],9],
-  Both: [[5,5,5,5,5,1,21,2],[2,3,3,3,3,3,3,3,3,1],10]
+  Small:[[4,4,4,4,3,1,13,2],[1,3,3,2,2,2,2,2,2,2],8],
+  Large:[[5,5,5,5,5,1,14,2],[2,3,3,3,3,3,3,3,2,2],9],
+  Both: [[5,5,5,5,5,2,20,2],[2,3,3,3,3,3,3,3,2,2],10]
  },
  {
-  Small:[[6,6,6,6,6,1,16,2],[2,3,4,4,4,3,4,4,2,2],11],
-  Large:[[7,7,7,6,6,1,20,2],[2,3,4,4,4,4,4,4,4,2],11],
-  Both: [[7,7,7,7,7,1,25,2],[2,3,4,4,5,5,4,4,4,2],11]
+  Small:[[6,6,6,6,6,1,16,2],[3,4,4,3,3,3,3,3,3,3],11],
+  Large:[[7,7,6,6,6,2,20,2],[2,4,4,4,4,4,3,3,3,3],11],
+  Both: [[7,7,7,7,6,2,25,2],[2,4,4,4,4,4,4,4,3,3],11]
  }
 ]
 function preset(extended=big,mode=frameMode){
@@ -39,6 +42,23 @@ let sea=false,big=false,knight=false,tiles,tokens,ports,board,harbors,zoom=1,x=0
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const standardRules={reds:false,matching:true,islands:false}
 let rules={...standardRules}
+
+// Keep preset() deterministic for frame measurements, previews and validation.
+function randomCounts(){
+ const [,t,n]=preset()
+ const resources=shuffle(t.slice(0,5))
+ const middle=shuffle(n.slice(1,-1))
+ const ends=shuffle([n[0],n.at(-1)])
+ return [[...resources,...t.slice(5)],[ends[0],...middle,ends[1]]]
+}
+function fixedSeaCount(){return !sea||(!big&&frameMode==='Both')}
+function correctFixedTiles(t){
+ const fixed=preset()[1]
+ return t[5]===fixed[5]&&t[7]===fixed[7]&&(!fixedSeaCount()||t[6]===fixed[6])
+}
+function requiredTokens(t){
+ return sum(preset()[0])-t[5]-t[6]
+}
 
 // Each island starts with three pairwise adjacent hexes around one vertex.
 // Remove the neighboring water ring before starting the next island.
@@ -143,7 +163,7 @@ function placeTerrain(cells,near,t){
 }
 function make(t,n,p){
 let rows=preset()[0],cells=rows.flatMap((w,j)=>Array.from({length:w},(_,i)=>({x:(i-(w-1)/2)*100,y:(j-(rows.length-1)/2)*86.60254})))
-if(t[5]!==1||sum(t)!==cells.length||sum(n)!==cells.length-1-t[6])return false
+if(!correctFixedTiles(t)||sum(t)!==cells.length||sum(n)!==requiredTokens(t))return false
 const near=new Map(cells.map(c=>[c,cells.filter(a=>a!==c&&dist(a,c)<101)]))
 for(let tries=0;tries<300;tries++){
 if(!placeTerrain(cells,near,t))continue
@@ -159,10 +179,20 @@ const list=sea?randomCoast(cells,p):coastSlots(cells,p)
 if(list.length<p)continue
 board=cells;harbors=list;return true
 }return false}
+// Commit the counts only after a compatible map has been placed.
+function generateWith(t,n,p){
+ if(!make(t,n,p))return false
+ tiles=t;tokens=n;ports=p
+ fit();render()
+ return true
+}
 function defaults(){
- const [,t,n,p]=preset()
- if(!make(t,n,p))throw Error('Unable to build the selected frame')
- tiles=[...t];tokens=[...n];ports=p;fit();render()
+ if(!generateWith(...randomCounts(),preset()[3]))throw Error('Unable to build the selected frame')
+}
+// Older saved boards can still be viewed exactly as saved. When generating
+// from one with incompatible fixed tiles, start with this frame's current mix.
+function currentCounts(){
+ return correctFixedTiles(tiles)?[[...tiles],[...tokens]]:randomCounts()
 }
 const ruleError='No layout found. Check terrain counts, adjacency and island settings.'
 const layoutPicker=$('#islands')
@@ -170,31 +200,27 @@ function selectedIslands(){return layoutPicker.value==='yes'}
 layoutPicker.onchange=()=>{
  const previous=rules.islands
  rules.islands=selectedIslands()
- if(!make(tiles,tokens,ports)){
+ if(!generateWith(...currentCounts(),ports)){
   rules.islands=previous
   layoutPicker.value=previous?'yes':'no'
   toast(ruleError)
-  return
  }
- fit();render()
 }
 for(const key of ['reds','matching']){
  $('#'+key).onchange=e=>{
   const previous=rules[key]
   rules[key]=e.target.value==='yes'
-  if(!make(tiles,tokens,ports)){
+  if(!generateWith(...currentCounts(),ports)){
    rules[key]=previous
    e.target.value=previous?'yes':'no'
    toast(ruleError)
-   return
   }
-  fit();render()
  }
 }
 function render(){
  for(const key of Object.keys(standardRules))$('#'+key).value=rules[key]?'yes':'no'
- $('#supply').textContent=!sea&&tiles[0]>6?'One desert leaves room for an extra forest and number token.':sea&&!big&&tiles[6]>19?'This layout needs '+(tiles[6]-19)+' extra sea hexes.':''
-
+ const extra=tiles[6]-19
+ $('#supply').textContent=sea&&!big&&extra>0?'This layout needs '+extra+' extra sea '+(extra===1?'hex.':'hexes.'):''
 $('#frames').hidden=!sea
 const perEdge=frameMode==='Both'?'1 small + 1 large':'1 '+frameMode.toLowerCase()
 $('#inventory').textContent='Top and bottom each use '+perEdge+(big?' plus one large 5–6 extension piece.':'.')
@@ -298,31 +324,48 @@ $('#reset').onclick=()=>{rules={...standardRules};frameMode="Large";sea=big=knig
 let timer
 function toast(msg){let el=$('output');el.textContent=msg;el.hidden=false;clearTimeout(timer);timer=setTimeout(()=>el.hidden=true,2300)}
 $('#generate').onclick=()=>{
- if(sea&&rules.islands!==selectedIslands())return layoutPicker.onchange()
- if(make(tiles,tokens,ports)){fit();draw()}else toast(ruleError)}
+ const previous=rules.islands
+ if(sea)rules.islands=selectedIslands()
+ if(!generateWith(...randomCounts(),ports)){
+  rules.islands=previous
+  layoutPicker.value=previous?'yes':'no'
+  toast(ruleError)
+ }
+}
 const dialog=$('dialog'),body=$('#body')
 function show(title,html){$('#heading').textContent=title;body.innerHTML=html;dialog.showModal()}
 $('#close').onclick=()=>dialog.close()
 function guide(){show('Setup guide','<p><b>'+(sea?'Seafarers · '+frameMode+' frame':'Base island')+' · '+(big?'5–6':'3–4')+' players</b></p><p>Match the terrain and numbered discs to the map. Dots indicate how often a number rolls. Choose Yes to allow neighboring red tokens or matching land tiles. No keeps them apart. Sea tiles can always touch. Drag to move the map and use + to zoom.</p><p>'+(knight?'Cities & Knights uses the same terrain. Place a settlement in round one and a city in round two. Use the barbarian track on the lower right edge and leave the robber off the board until the first attack.':'Place one settlement in each starting round. '+(sea?'Start the robber beside the right edge.':'Place the robber on a desert if present.'))+'</p>'+(sea?'<p>Two gold fields are included. The fixed edges stay the same size. Each insert pair adds one or two hexes to every row. Changing frames generates a fresh board with matching terrain and tokens. Save your current map first to keep it.</p><p>Rows from top to bottom · '+preset()[0].join(' – ')+'.  '+(knight?'Start the pirate on the last space of the barbarian track until the first attack.':'Start the pirate at the left edge.')+' Ships can replace coastal starting roads. Place the loose harbor pieces along the marked shores. Generate a new map to shuffle them. Gold fields never receive red tokens.</p>':'<p>Use the printed side of the frame. Match the ships and their piers to the coast.</p>')+(sea&&knight?'<p>With both expansions, small islands can make barbarian defense harder. Consider grouping more land together.</p>':'')+(big?'<p>Use the 5–6 player extensions for the selected sets.</p>':'')+'<p>Edit terrain or numbers under Board options. Custom counts can require extra pieces. Saved maps live in this browser.</p><small>Unofficial setup tool. Independent fan project. Terrain, sea, harbor and barbarian track artwork © CATAN GmbH and CATAN Studio.</small>')}
 $('#notes').onclick=$('#help').onclick=guide
 function edit(mode){
-let t=[...tiles],n=[...tokens],p=ports
-function fields(a,labels,key){return a.map((v,i)=>!sea&&key==='t'&&i>=6?'':'<label class="row">'+labels[i]+'<input type="number" '+(key==='t'&&(i===5||i===7)?'readonly':'')+' min="0" max="63" value="'+v+'" data-key="'+key+'" data-index="'+i+'"></label>').join('')}
-show(['Terrain tiles','Number tokens','Harbors'][mode],mode===2?'<p>Choose how many trading ports to place along the coast. Set to zero to hide them.</p><label class="row">Harbors<input id="count" type="number" min="0" max="'+preset()[3]+'" value="'+p+'"></label>':'<p>Each producing hex needs one token. Deserts and sea stay empty. One desert is required. Red tokens never go on gold.</p>'+[fields(t,names,'t'),fields(n,nums,'n')][mode]+'<details><summary style="padding:14px 0;cursor:pointer">Edit '+(mode?'terrain tiles':'number tokens')+'</summary>'+[fields(n,nums,'n'),fields(t,names,'t')][mode]+'</details>')
+let [t,n]=currentCounts(),p=ports
+const desertText=t[5]===2?'two deserts':'one desert'
+const fixedSea=fixedSeaCount()
+const note=correctFixedTiles(tiles)?'':'<p>This saved map uses older counts. The editor shows the new defaults.</p>'
+function fields(a,labels,key){return a.map((v,i)=>!sea&&key==='t'&&i>=6?'':'<label class="row">'+labels[i]+'<input type="number" '+(key==='t'&&(i===5||i===7||(i===6&&fixedSea))?'readonly':'')+' min="0" max="63" value="'+v+'" data-key="'+key+'" data-index="'+i+'"></label>').join('')}
+show(['Terrain tiles','Number tokens','Harbors'][mode],mode===2?'<p>Choose how many trading ports to place along the coast. Set to zero to hide them.</p><label class="row">Harbors<input id="count" type="number" min="0" max="'+preset()[3]+'" value="'+p+'"></label>':note+'<p>This board uses '+desertText+'. Each producing hex needs one token.'+(sea?' Gold never gets a 6 or 8.':'')+' <b>Apply and generate</b> uses your edits. <b>Generate map</b> shuffles the default counts.</p>'+[fields(t,names,'t'),fields(n,nums,'n')][mode]+'<details><summary style="padding:14px 0;cursor:pointer">Edit '+(mode?'terrain tiles':'number tokens')+'</summary>'+[fields(n,nums,'n'),fields(t,names,'t')][mode]+'</details>')
 body.insertAdjacentHTML('beforeend','<p id="totals"></p><div class="err" role="alert"></div><button id="restore">Restore default counts</button><button class="primary" id="apply">Apply and generate</button>')
 function update(){
 if(mode===2)p=Number($('#count').value)
 else{body.querySelectorAll('input').forEach(e=>(e.dataset.key==='t'?t:n)[e.dataset.index]=Number(e.value));$('#totals').textContent=sum(t)+' / '+sum(preset()[0])+' hexes · '+sum(n)+' / '+(sum(t)-t[5]-t[6])+' tokens'}
 }
 body.oninput=update;update()
-$('#restore').onclick=()=>{if(mode===2)$('#count').value=preset()[3];else body.querySelectorAll('input').forEach(e=>e.value=preset()[e.dataset.key==='t'?1:2][e.dataset.index]);update()}
+$('#restore').onclick=()=>{
+ if(mode===2)$('#count').value=preset()[3]
+ else{
+  const [terrain,discs]=randomCounts()
+  body.querySelectorAll('input').forEach(e=>e.value=(e.dataset.key==='t'?terrain:discs)[e.dataset.index])
+ }
+ update()
+}
 $('#apply').onclick=()=>{
 update();let error=$('.err')
 if([...body.querySelectorAll('input')].some(e=>!e.value||!e.validity.valid)){error.textContent='Use whole numbers within the allowed range.';return}
-if(sea&&t[7]!==2)return; if(!sum(n)){error.textContent='Include at least one producing tile and a number token.';return}
-if(sum(t)!==sum(preset()[0])||sum(n)!==sum(t)-t[5]-t[6]){error.textContent='Match both totals above. Expand the other list to adjust its counts.';return}
-if(!make(t,n,p)){error.textContent=ruleError;return}
-tiles=t;tokens=n;ports=p;dialog.close();fit();render()
+if(!correctFixedTiles(t)){error.textContent='Restore the fixed tile counts for this board.';return}
+if(!sum(n)){error.textContent='Include at least one producing tile and a number token.';return}
+if(sum(t)!==sum(preset()[0])||sum(n)!==requiredTokens(t)){error.textContent='Match both totals above. Expand the other list to adjust its counts.';return}
+if(!generateWith(t,n,p)){error.textContent=ruleError;return}
+dialog.close()
 }}
 ;['tiles','numbers','ports'].forEach((k,i)=>$('#'+k).onclick=()=>edit(i))
 dialog.onclose=()=>body.oninput=null
@@ -340,19 +383,10 @@ library.forEach((item,i)=>{let row=document.createElement('div');row.className='
 if(!sea&&harbors.some(h=>!h.slot))harbors=coastSlots(board,ports)
 // Earlier saves used the same row widths for every selector value.
 rules={...standardRules,...item.rules}
-if(tiles[5]!==1){
- // Adapt the open copy only. Keep the original save and existing harbors intact.
- const deserts=board.filter(c=>c.t===5)
- if(!deserts.length){
-  const c=board.find(c=>c.t<5)
-  if(c){tiles[c.t]--;tokens[nums.indexOf(c.n)]--;c.t=5;c.n=null;tiles[5]=1}
- }else for(const c of deserts.slice(1)){
-  c.t=tiles.slice(0,5).indexOf(Math.min(...tiles.slice(0,5)))
-  c.n=5;tiles[c.t]++;tokens[3]++;tiles[5]--
- }
- toast('Opened a copy with one desert')
-}
-frameMode=sea?['Small','Large','Both'].find(mode=>sum(preset(big,mode)[0])===board.length)||'Large':item.frameMode||'Large';dialog.close();if(tiles[5]!==1||sea&&tiles[7]!==2){defaults();toast("Updated to two gold fields")}else{fit();render()}};row.lastChild.onclick=()=>{if(confirm('Delete this saved map?')){library.splice(i,1);persist();row.remove()}};body.append(row)})
+frameMode=sea?['Small','Large','Both'].find(mode=>sum(preset(big,mode)[0])===board.length)||'Large':item.frameMode||'Large'
+dialog.close();fit();render()
+if(!correctFixedTiles(tiles))toast('Saved layout preserved. New maps use the updated tile counts.')
+};row.lastChild.onclick=()=>{if(confirm('Delete this saved map?')){library.splice(i,1);persist();row.remove()}};body.append(row)})
 }
 $('#download').onclick=()=>{
 let svg=map.cloneNode(true),[a,b,w,h]=bounds(true),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),img=new Image()
