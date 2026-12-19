@@ -89,11 +89,34 @@ function islandLand(cells,near,total){
  const main=grow(seeds,remaining)
  return main?{gold,land:land.concat(main).filter(c=>!gold.includes(c))}:null
 }
+// Check the final land groups independently of how their tiles were chosen.
+function validIslandLayout(cells,near){
+ const left=new Set(cells.filter(c=>c.t!==6)),groups=[]
+ while(left.size){
+  const group=[left.values().next().value]
+  left.delete(group[0])
+  for(const c of group)for(const a of near.get(c))if(left.delete(a))group.push(a)
+  groups.push(group)
+ }
+ groups.sort((a,b)=>b.length-a.length)
+ if(groups.length!==3||groups[0].length<=groups[1].length)return false
+ return groups.every((group,i)=>{
+  if(group.filter(c=>c.t===7).length!==(i===0?0:1))return false
+  return group.some(c=>near.get(c).some(a=>a.t!==6&&near.get(a).some(b=>b.t!==6&&near.get(c).includes(b))))
+ })
+}
 function placeTerrain(cells,near,t){
  const count=cells.length-t[6]
- const layout=sea&&rules.islands?islandLand(cells,near,count):{gold:[],land:shuffle([...cells]).slice(0,count)}
- if(!layout)return false
- const {gold,land}=layout
+ let land,gold=[]
+ if(sea&&rules.islands){
+  const layout=islandLand(cells,near,count)
+  if(!layout)return false
+  land=layout.land
+  gold=layout.gold
+ }else{
+  // Original random placement, including both gold fields in the terrain bag.
+  land=shuffle([...cells]).slice(0,count)
+ }
  for(const c of cells){c.t=6;c.n=null}
  const left=t.slice();left[6]=0
  for(const c of gold){c.t=7;left[7]--}
@@ -124,6 +147,7 @@ if(t[5]!==1||sum(t)!==cells.length||sum(n)!==cells.length-1-t[6])return false
 const near=new Map(cells.map(c=>[c,cells.filter(a=>a!==c&&dist(a,c)<101)]))
 for(let tries=0;tries<300;tries++){
 if(!placeTerrain(cells,near,t))continue
+if(sea&&rules.islands&&!validIslandLayout(cells,near))continue
 let pool=shuffle(expand(n,nums)),hot=pool.filter(red),rest=pool.filter(v=>!red(v))
 for(let c of shuffle(cells.filter(c=>c.t<5))){
  if(!hot.length)break
@@ -141,7 +165,20 @@ function defaults(){
  tiles=[...t];tokens=[...n];ports=p;fit();render()
 }
 const ruleError='No layout found. Check terrain counts, adjacency and island settings.'
-for(const key of Object.keys(standardRules)){
+const layoutPicker=$('#islands')
+function selectedIslands(){return layoutPicker.value==='yes'}
+layoutPicker.onchange=()=>{
+ const previous=rules.islands
+ rules.islands=selectedIslands()
+ if(!make(tiles,tokens,ports)){
+  rules.islands=previous
+  layoutPicker.value=previous?'yes':'no'
+  toast(ruleError)
+  return
+ }
+ fit();render()
+}
+for(const key of ['reds','matching']){
  $('#'+key).onchange=e=>{
   const previous=rules[key]
   rules[key]=e.target.value==='yes'
@@ -260,7 +297,9 @@ map.onlostpointercapture=()=>drag=null
 $('#reset').onclick=()=>{rules={...standardRules};frameMode="Large";sea=big=knight=false;defaults()}
 let timer
 function toast(msg){let el=$('output');el.textContent=msg;el.hidden=false;clearTimeout(timer);timer=setTimeout(()=>el.hidden=true,2300)}
-$('#generate').onclick=()=>{if(make(tiles,tokens,ports)){fit();draw()}else toast(ruleError)}
+$('#generate').onclick=()=>{
+ if(sea&&rules.islands!==selectedIslands())return layoutPicker.onchange()
+ if(make(tiles,tokens,ports)){fit();draw()}else toast(ruleError)}
 const dialog=$('dialog'),body=$('#body')
 function show(title,html){$('#heading').textContent=title;body.innerHTML=html;dialog.showModal()}
 $('#close').onclick=()=>dialog.close()
