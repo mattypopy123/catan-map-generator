@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hexhaven • Catan Map Generator</title>
+<link rel="stylesheet" href="style.css">
+<header><div class="brand"><svg width="40" height="44" viewBox="0 0 40 44"><path fill="#107569" d="M20 1 39 12V32L20 43 1 32V12Z"/><path fill="#ffcf6a" d="M5 16 20 7 35 16 20 24Z"/><path fill="#f9f8ef" d="M5 20 20 28 35 20V24L20 32 5 24Z"/><path fill="#8ad7c3" d="M5 27 20 35 35 27V30L20 39 5 30Z"/></svg>Hexhaven</div><span class="tag">Catan Map Generator</span>
+<button id="saved"><i data-i="book"></i><span>Saved maps</span></button><button id="help" aria-label="Setup guide"><i data-i="help"></i></button></header>
+<main><aside><div class="title"><h1>Map settings</h1><button id="reset"><i data-i="reset"></i>Reset</button></div>
+<h2>Game sets</h2><div id="sets"></div>
+<h2>Map size</h2><div id="sizes"></div>
+<div id="frames" hidden><h2>Sea frame pieces</h2><div id="choices"></div><small id="inventory" style="display:block;margin-top:8px"></small>
+<label class="rule">Island layout<select id="islands"><option value="no">Completely random</option><option value="yes">Main island + smaller islands</option></select></label></div><h2>Board options</h2>
+<label class="rule">Allow adjacent 6s and 8s<select id="reds"><option value="no">No</option><option value="yes">Yes</option></select></label>
+<label class="rule">Allow matching land neighbors<select id="matching"><option value="yes">Yes</option><option value="no">No</option></select></label>
+<small id="supply"></small><div class="options"><button id="tiles"><i data-i="hex"></i>Terrain tiles<small></small>›</button><button id="numbers"><i data-i="dice"></i>Number tokens<small></small>›</button><button id="ports"><i data-i="anchor"></i>Harbors<small></small>›</button></div>
+<button class="primary" id="generate"><i data-i="shuffle"></i>Generate map</button></aside>
+<section id="ocean">
+<svg width="100%" height="100%" id="map" role="img" aria-label="Generated island" xmlns="http://www.w3.org/2000/svg"></svg>
+<div class="tools"><button id="save"><i data-i="book"></i>Save map</button><button id="download" aria-label="Download map" title="Download PNG"><i data-i="download"></i></button></div>
+<svg class="compass" viewBox="-50 -60 100 110"><text fill="currentColor" text-anchor="middle" y="-45" font-family="Georgia" font-size="13">N</text><g stroke="currentColor" fill="none"><circle r="30"/><circle r="25" stroke-dasharray="1 3"/><path d="M-23 -23 23 23M-23 23 23 -23"/><path fill="#185569" d="M0 -41 7 -7 41 0 7 7 0 41 -7 7 -41 0 -7 -7Z"/><path fill="currentColor" d="M0 0V-41L7 -7ZM0 0H41L7 7ZM0 0V41L-7 7ZM0 0H-41L-7 -7Z"/></g></svg>
+<div class="zoom"><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="fit" aria-label="Fit to screen"><i data-i="fit"></i></button></div>
+<button id="notes" hidden>Setup notes</button><output hidden></output></section></main>
+<dialog><div class="title"><h1 id="heading"></h1><button id="close" aria-label="Close">×</button></div><div id="body"></div></dialog>
+<script src="art.js"></script><script src="frame.js"></script><script src="app.js"></script></html>
