@@ -110,16 +110,9 @@ for(let c of shuffle(cells.filter(c=>c.t<5))){
 }
 if(hot.length)continue
 cells.forEach(c=>{if(c.t!==5&&c.t!==6&&!c.n)c.n=rest.pop()})
-const edges=coastEdges(cells)
-let list=[]
-if(!sea)list=Array.from({length:p},(_,i)=>edges[Math.floor(i*edges.length/p)])
-else for(let e of shuffle(edges).sort((a,b)=>a.inside-b.inside)){
- if(knight&&onTrack(e))continue
- if(list.length===p)break
- if(list.every(b=>dist(b,e)>59&&Math.hypot(b.X-e.X,b.Y-e.Y)>61))list.push(e)
-}
+const list=sea?randomCoast(cells,p):coastSlots(cells,p)
 if(list.length<p)continue
-board=cells;harbors=shuffle(list).map((e,i)=>({...e,k:i<5?i:i==5&&p==11?1:5}));return true
+board=cells;harbors=list;return true
 }return false}
 function defaults(){
  const [,t,n,p]=preset()
@@ -177,31 +170,41 @@ for(let c of cells.filter(c=>c.t!==6))for(let i=0;i<6;i++){
 edges.sort((a,b)=>a.a-b.a)
 return edges
 }
-// A previously saved map or a board generated before enabling Knights can
-// have a port in the special frame. Move only those badges to open coast.
+// Reserve one water space per token. Two ports cannot share a corner.
+function openPort(e,list){
+ return list.every(b=>Math.hypot(b.X-e.X,b.Y-e.Y)>61&&
+  Math.hypot(b.X+b.u*50-e.X-e.u*50,b.Y+b.v*50-e.Y-e.v*50)>1)
+}
+function randomCoast(cells,p){
+ const edges=coastEdges(cells).filter(e=>!knight||!onTrack(e))
+ const list=[]
+ // Shuffle all available coasts, including the shores inside the frame.
+ for(const e of shuffle(edges)){
+  if(list.length===p)break
+  if(openPort(e,list))list.push(e)
+ }
+ return shuffle(list).map((e,i)=>({...e,k:i<5?i:i===5&&p===11?1:5}))
+}
 function clearTrack(){
- if(!sea||!knight||!harbors.some(onTrack))return
- const edges=coastEdges(board).filter(e=>!onTrack(e))
- const keep=harbors.filter(h=>!onTrack(h))
- for(const h of harbors.filter(onTrack)){
-  const slot=edges.filter(e=>keep.every(b=>dist(b,e)>59&&Math.hypot(b.X-e.X,b.Y-e.Y)>61))
-   .sort((a,b)=>dist(a,h)-dist(b,h))[0]
+ if(!sea)return
+ const keep=[],move=[]
+ for(const h of harbors){
+  if((knight&&onTrack(h))||!openPort(h,keep))move.push(h)
+  else keep.push(h)
+ }
+ if(!move.length)return
+ const edges=coastEdges(board).filter(e=>!knight||!onTrack(e))
+ for(const h of move){
+  const slot=edges.filter(e=>openPort(e,keep)).sort((a,b)=>dist(a,h)-dist(b,h))[0]
   if(slot){Object.assign(h,slot);keep.push(h)}
  }
-}
-function visiblePorts(){
- const port=printedPort()
- if(!port)return harbors
- const generic=port.k===5?port:harbors.find(h=>h.k===5)
- // The printed 3:1 replaces one generic badge. Preserve the resource counts.
- return harbors.filter(h=>h!==port).map(h=>h===generic?{...h,k:port.k}:h)
 }
 function draw(){
 clearTrack()
 // Tile orientations are stable when a map is reopened or exported.
 const copies=Array(8).fill(0)
 let defs=art.map((src,i)=>{let w=[130,130,130,130,130,109,103,130][i],h=i===5?127:i===6?119:w;return '<image id="t'+i+'" href="'+src+'" x="'+(-w/2)+'" y="'+(-h/2)+'" width="'+w+'" height="'+h+'" preserveAspectRatio="none"/>'}).join('')
-map.innerHTML='<defs><clipPath id="clip"><polygon points="'+poly+'"/></clipPath>'+defs+'<filter id="shadow" x="-40%" y="-40%" width="180%" height="190%"><feDropShadow dx=".65" dy="1.6" stdDeviation="1.12" flood-opacity=".55"/></filter><linearGradient id="disc" x2="0" y2="1"><stop stop-color="#ffe5a6"/><stop offset="1" stop-color="#ebc47c"/></linearGradient></defs><g stroke-linejoin="round" text-anchor="middle">'+
+map.innerHTML='<defs><clipPath id="clip"><polygon points="'+poly+'"/></clipPath>'+defs+portDefs()+'<filter id="shadow" x="-40%" y="-40%" width="180%" height="190%"><feDropShadow dx=".65" dy="1.6" stdDeviation="1.12" flood-opacity=".55"/></filter><linearGradient id="disc" x2="0" y2="1"><stop stop-color="#ffe5a6"/><stop offset="1" stop-color="#ebc47c"/></linearGradient></defs><g stroke-linejoin="round" text-anchor="middle">'+
 border()+track()+
 board.map(({x,y,t,n})=>{
 let color=red(n)?'#c33421':'#33281e',dots=6-Math.abs(7-n)
@@ -215,7 +218,7 @@ const token=!n?'':'<g filter="url(#shadow)"><circle r="15.75" fill="url(#disc)" 
  Array.from({length:dots},(_,i)=>'<circle r="1.04" cx="'+((i-(dots-1)/2)*2.88)+'" cy="8.4"/>').join('')+'</g></g>'
 return '<g transform="translate('+x+' '+y+')"><title>'+names[t]+(n?' · '+n:'')+'</title>'+tile+token+'</g>'
 }).join('')+
-visiblePorts().map(({x,y,X,Y,u,v,k})=>'<g><title>'+(k===5?'Any resource':names[k])+'</title>'+[-1,1].map(d=>{let a=X+d*v*27,b=Y-d*u*27;return '<path d="M'+a+' '+b+'L'+x+' '+y+'" stroke="#f7e4ba" stroke-width="1.6"/><circle cx="'+a+'" cy="'+b+'" r="3.3" fill="#ffedc0" stroke="#816746"/>'}).join('')+'<g transform="translate('+x+' '+y+')" fill="#ffedc5"><rect x="-23" width="46" y="-12" height="24" rx="12" stroke="#a77e49"/><g transform="translate(-19 -7) scale(.58)" fill="none" stroke="'+['#126339','#70a02b','#dc9515','#b74c25','#595e66','#245366'][k]+'" stroke-linecap="round" stroke-width="3"><path d="'+['M12 2L4 13H8L3 19H21L16 13H20ZM12 19V23','M6 17Q0 11 6 7Q10 1 16 6Q24 5 21 14L17 17H6M8 17V21M16 17V21','M12 22V4M12 10L6 5M12 16L5 11M12 10L18 5M12 16L19 11','M2 7H22V18H2ZM3 13H22M12 13V18','M2 19L10 4L15 12L18 8L23 19Z',paths.anchor][k]+'"/></g><text x="8" y="4.5" font-size="12.5" font-family="Arial" font-weight="bold" fill="#43341f">'+(k==5?3:2)+':1</text></g></g>').join('')+'</g>'
+portTokens()+'</g>'
 view()
 }
 function bounds(exporting=false){
@@ -240,7 +243,7 @@ $('#generate').onclick=()=>{if(make(tiles,tokens,ports)){fit();draw()}else toast
 const dialog=$('dialog'),body=$('#body')
 function show(title,html){$('#heading').textContent=title;body.innerHTML=html;dialog.showModal()}
 $('#close').onclick=()=>dialog.close()
-function guide(){show('Setup guide','<p><b>'+(sea?'Seafarers · '+frameMode+' frame':'Base island')+' · '+(big?'5–6':'3–4')+' players</b></p><p>Match the terrain and numbered discs to the map. Dots indicate how often a number rolls. Choose Yes to allow neighboring red tokens or matching land tiles. No keeps them apart. Sea tiles can always touch. Drag to move the map and use + to zoom.</p><p>'+(knight?'Cities & Knights uses the same terrain. Place a settlement in round one and a city in round two. Use the barbarian track on the lower right edge and leave the robber off the board until the first attack.':'Place one settlement in each starting round. '+(sea?'Start the robber beside the right edge.':'Place the robber on a desert if present.'))+'</p>'+(sea?'<p>Two gold fields are included. The fixed edges stay the same size. Each insert pair adds one or two hexes to every row. Changing frames generates a fresh board with matching terrain and tokens. Save your current map first to keep it.</p><p>Rows from top to bottom · '+preset()[0].join(' – ')+'.  '+(knight?'Start the pirate on the last space of the barbarian track until the first attack.':'Start the pirate at the left edge.')+' Ships can replace coastal starting roads. Harbor locations are suggestions. You can take turns placing them instead. Gold fields never receive red tokens.</p>':'<p>Harbors are randomized suggestions. Follow your printed frame if using fixed ports.</p>')+(sea&&knight?'<p>With both expansions, small islands can make barbarian defense harder. Consider grouping more land together.</p>':'')+(big?'<p>Use the 5–6 player extensions for the selected sets.</p>':'')+'<p>Edit terrain or numbers under Board options. Custom counts can require extra pieces. Saved maps live in this browser.</p><small>Unofficial setup tool. Independent fan project. Terrain, sea and barbarian track artwork © CATAN GmbH and CATAN Studio.</small>')}
+function guide(){show('Setup guide','<p><b>'+(sea?'Seafarers · '+frameMode+' frame':'Base island')+' · '+(big?'5–6':'3–4')+' players</b></p><p>Match the terrain and numbered discs to the map. Dots indicate how often a number rolls. Choose Yes to allow neighboring red tokens or matching land tiles. No keeps them apart. Sea tiles can always touch. Drag to move the map and use + to zoom.</p><p>'+(knight?'Cities & Knights uses the same terrain. Place a settlement in round one and a city in round two. Use the barbarian track on the lower right edge and leave the robber off the board until the first attack.':'Place one settlement in each starting round. '+(sea?'Start the robber beside the right edge.':'Place the robber on a desert if present.'))+'</p>'+(sea?'<p>Two gold fields are included. The fixed edges stay the same size. Each insert pair adds one or two hexes to every row. Changing frames generates a fresh board with matching terrain and tokens. Save your current map first to keep it.</p><p>Rows from top to bottom · '+preset()[0].join(' – ')+'.  '+(knight?'Start the pirate on the last space of the barbarian track until the first attack.':'Start the pirate at the left edge.')+' Ships can replace coastal starting roads. Place the loose harbor pieces along the marked shores. Generate a new map to shuffle them. Gold fields never receive red tokens.</p>':'<p>Use the printed side of the frame. Match the ships and their piers to the coast.</p>')+(sea&&knight?'<p>With both expansions, small islands can make barbarian defense harder. Consider grouping more land together.</p>':'')+(big?'<p>Use the 5–6 player extensions for the selected sets.</p>':'')+'<p>Edit terrain or numbers under Board options. Custom counts can require extra pieces. Saved maps live in this browser.</p><small>Unofficial setup tool. Independent fan project. Terrain, sea, harbor and barbarian track artwork © CATAN GmbH and CATAN Studio.</small>')}
 $('#notes').onclick=$('#help').onclick=guide
 function edit(mode){
 let t=[...tiles],n=[...tokens],p=ports
@@ -272,6 +275,9 @@ $('form').onsubmit=e=>{e.preventDefault();library.unshift(structuredClone({name:
 $('#saved').onclick=()=>{
 show('Saved maps',library.length?'':'<p>No saved maps yet. Choose Save map to keep a layout in this browser.</p>')
 library.forEach((item,i)=>{let row=document.createElement('div');row.className='row';row.innerHTML='<span style="overflow-wrap:anywhere"></span><button>Open</button><button>Delete</button>';row.firstChild.textContent=item.name;row.children[1].onclick=()=>{({sea,big,knight,tiles,tokens,ports,board,harbors}=structuredClone(item));
+// Older base maps had floating labels. Apply the printed panel layout to
+// the opened copy, keeping the original save and the chosen port count.
+if(!sea&&harbors.some(h=>!h.slot))harbors=coastSlots(board,ports)
 // Earlier saves used the same row widths for every selector value.
 rules={...standardRules,...item.rules}
 if(tiles[5]!==1){
