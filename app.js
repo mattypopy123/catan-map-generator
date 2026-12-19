@@ -40,42 +40,63 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const standardRules={reds:false,matching:true,islands:false}
 let rules={...standardRules}
 
-// Grow connected patches. Reserve a full ring of water around each small island.
+// Each island starts with three pairwise adjacent hexes around one vertex.
+// Remove the neighboring water ring before starting the next island.
 function islandLand(cells,near,total){
- if(total<5)return null
- const free=new Set(cells),land=[]
- function grow(seed,count){
-  const frontier=new Set([seed])
-  for(let i=0;i<count;i++){
-   if(!frontier.size)return false
+ if(total<10)return null
+ const free=new Set(cells),land=[],gold=[]
+ function grow(seeds,size){
+  let patch
+  for(const seed of seeds){
+   const neighbors=shuffle(near.get(seed).filter(c=>free.has(c)))
+   const corner=neighbors.find(a=>neighbors.some(b=>near.get(a).includes(b)))
+   if(!corner)continue
+   patch=[seed,corner,neighbors.find(b=>near.get(corner).includes(b))]
+   break
+  }
+  if(!patch)return null
+  const frontier=new Set()
+  function add(c){
+   free.delete(c);frontier.delete(c)
+   for(const adj of near.get(c))if(free.has(adj))frontier.add(adj)
+  }
+  patch.forEach(add)
+  while(patch.length<size){
+   if(!frontier.size)return null
    let best,score=Infinity
    for(const c of frontier){
-    const d=dist(c,seed)+Math.random()*145
+    const d=dist(c,patch[0])+Math.random()*145
     if(d<score){best=c;score=d}
    }
-   land.push(best);free.delete(best);frontier.delete(best)
-   for(const adj of near.get(best))if(free.has(adj))frontier.add(adj)
+   patch.push(best);add(best)
   }
-  return true
+  for(const c of frontier)free.delete(c)
+  return patch
  }
  const rim=cells.filter(c=>near.get(c).length<6)
- const sizes=[0,1].map(()=>Math.min(Math.floor((total-1)/4),2+Math.floor(Math.random()*(total/9))))
- for(const size of sizes){
-  const candidates=rim.filter(c=>free.has(c)&&land.every(l=>dist(l,c)>260))
-  if(!candidates.length||!grow(shuffle(candidates)[0],size))return null
-  for(const c of land)for(const adj of near.get(c))free.delete(adj)
+ const limit=Math.min(Math.floor((total-1)/3),3+Math.floor(total/8))
+ for(let i=0;i<2;i++){
+  const seeds=shuffle(rim.filter(c=>free.has(c)&&land.every(l=>dist(l,c)>260)))
+  const size=limit===3?3:4+Math.floor(Math.random()*(limit-3))
+  const island=grow(seeds,size)
+  if(!island)return null
+  gold.push(island[Math.floor(Math.random()*size)])
+  land.push(...island)
  }
  const remaining=total-land.length
  if(free.size<remaining)return null
- const start=shuffle([...free]).sort((a,b)=>Math.hypot(a.x,a.y)-Math.hypot(b.x,b.y))[0]
- return grow(start,remaining)?land:null
+ const seeds=shuffle([...free]).sort((a,b)=>Math.hypot(a.x,a.y)-Math.hypot(b.x,b.y))
+ const main=grow(seeds,remaining)
+ return main?{gold,land:land.concat(main).filter(c=>!gold.includes(c))}:null
 }
 function placeTerrain(cells,near,t){
  const count=cells.length-t[6]
- const land=sea&&rules.islands?islandLand(cells,near,count):shuffle([...cells]).slice(0,count)
- if(!land)return false
+ const layout=sea&&rules.islands?islandLand(cells,near,count):{gold:[],land:shuffle([...cells]).slice(0,count)}
+ if(!layout)return false
+ const {gold,land}=layout
  for(const c of cells){c.t=6;c.n=null}
  const left=t.slice();left[6]=0
+ for(const c of gold){c.t=7;left[7]--}
  if(rules.matching){
   const bag=shuffle(expand(left))
   land.forEach((c,i)=>c.t=bag[i])
