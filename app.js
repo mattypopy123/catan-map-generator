@@ -10,8 +10,8 @@ const illustrations=[
 '<path fill="#94532e" d="M2 25L37 22L30 32H9Z"/><path fill="#267f9b" d="M1 31Q8 27 15 31T29 31T40 31L30 36H11Z"/><path stroke="#6d4528" stroke-width="2" d="M20 3V26"/><path fill="#e7ae51" d="M17 6Q17 15 5 23L17 22Z"/><path fill="#79baca" d="M22 7L34 20L22 21Z"/><path fill="#b23823" d="M20 2L31 5L20 8Z"/>',
 '<path fill="#827587" d="M3 34L5 16H12V7H26V16H35L37 34Z"/><path fill="#b5acb6" d="M3 34V16H7V19H10V16H14V34M26 34V16H30V19H33V16H37V34"/><path fill="#954542" d="M10 11L19 0L29 11Z"/><path fill="#443c52" d="M16 34V27Q20 20 24 27V34M18 14H21V20H18M7 23H10V27H7M30 23H33V27H30"/>']
 const names=['Forest','Pasture','Fields','Hills','Mountains','Desert','Sea','Gold field'],nums=[2,3,4,5,6,8,9,10,11,12],red=n=>n==6||n==8
-// Counts are templates. Only the five resources, middle numbers (no 7)
-// and the pair of endpoints get shuffled, each in their own group.
+// Shuffle the five resources and the middle numbers (3–11, excluding 7)
+// separately. Each preset fixes the counts for 2 and 12.
 const baseBoards=[
  [[3,4,5,4,3],[4,4,4,3,3,1,0,0],[1,2,2,2,2,2,2,2,2,1],9],
  [[3,4,5,6,5,4,3],[6,6,6,5,5,2,0,0],[2,3,3,3,3,3,3,3,3,2],11]
@@ -20,14 +20,14 @@ const baseBoards=[
 // Tokens in order: 2, 3, 4, 5, 6, 8, 9, 10, 11, 12.
 const seaBoards=[
  {
-  Small:[[4,4,4,4,3,1,13,2],[1,3,3,2,2,2,2,2,2,2],8],
+  Small:[[4,4,4,4,3,1,13,2],[2,3,2,2,2,2,2,2,2,2],8],
   Large:[[5,5,5,5,5,1,14,2],[2,3,3,3,3,3,3,3,2,2],9],
   Both: [[5,5,5,5,5,2,20,2],[2,3,3,3,3,3,3,3,2,2],10]
  },
  {
   Small:[[6,6,6,6,6,1,16,2],[3,4,4,3,3,3,3,3,3,3],11],
-  Large:[[7,7,6,6,6,2,20,2],[2,4,4,4,4,4,3,3,3,3],11],
-  Both: [[7,7,7,7,6,2,25,2],[2,4,4,4,4,4,4,4,3,3],11]
+  Large:[[7,7,6,6,6,2,20,2],[3,4,4,4,4,3,3,3,3,3],11],
+  Both: [[7,7,7,7,6,2,25,2],[3,4,4,4,4,4,4,3,3,3],11]
  }
 ]
 function preset(extended=big,mode=frameMode){
@@ -48,8 +48,7 @@ function randomCounts(){
  const [,t,n]=preset()
  const resources=shuffle(t.slice(0,5))
  const middle=shuffle(n.slice(1,-1))
- const ends=shuffle([n[0],n.at(-1)])
- return [[...resources,...t.slice(5)],[ends[0],...middle,ends[1]]]
+ return [[...resources,...t.slice(5)],[n[0],...middle,n.at(-1)]]
 }
 function fixedSeaCount(){return !sea||(!big&&frameMode==='Both')}
 function correctFixedTiles(t){
